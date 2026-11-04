@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Agent Inbox: alle wartenden Claude-Code-Sessions an einem Ort, nach Hebel gerankt.
+"""Agent Inbox: all waiting Claude Code sessions in one place, ranked by leverage.
 
-Stdlib only. Liest nur lokale Fakten (Session-Records, Transcripts, busybar-Events, gh)
-und speichert nichts davon doppelt. Einziger eigener State: geparkte Sessions.
+Stdlib only. Reads local facts only (session records, transcripts, busybar events, gh)
+and stores none of them twice. The only own state: parked sessions.
 """
 import json
 import os
@@ -24,17 +24,17 @@ PROJECTS = HOME / '.claude/projects'
 EVENTS = HOME / '.local/state/busybar-agents/events'
 STATE = HOME / '.local/state/agent-inbox'
 PORT = int(os.environ.get('AGENT_INBOX_PORT', 8787))
-TOKEN = secrets.token_urlsafe(24)  # CSRF-Schutz: nur die eigene Seite darf POSTen
-# DNS-Rebinding: fremde Domains, die auf 127.0.0.1 zeigen, dürfen weder Seite (Token) noch API lesen.
+TOKEN = secrets.token_urlsafe(24)  # CSRF protection: only our own page may POST
+# DNS rebinding: foreign domains pointing at 127.0.0.1 must not read the page (token) or the API.
 ALLOWED_HOSTS = {f'127.0.0.1:{PORT}', f'localhost:{PORT}'}
 TAIL_BYTES = 1_500_000
 
-# Gewichte bewusst im Code, jede Karte zeigt ihre Rechnung.
-W_BLOCKED = 3       # Permission-Prompt / AskUserQuestion: Agent steht hart
-W_QUESTION = 2      # letzte Nachricht endet mit einer Frage
-W_PR = 2            # offener PR auf dem Branch
-W_CI_RED = 1        # ... und CI ist rot
-W_AGE_PER_H = 0.1   # Alter, gedeckelt: soll ranken, nicht dominieren
+# Weights live in code on purpose; every card shows its calculation.
+W_BLOCKED = 3       # permission prompt / AskUserQuestion: agent is hard-blocked
+W_QUESTION = 2      # last message ends with a question
+W_PR = 2            # open PR on the branch
+W_CI_RED = 1        # ... and CI is red
+W_AGE_PER_H = 0.1   # age, capped: should rank, not dominate
 AGE_CAP_H = 24
 PARKED_FACTOR = 0.5
 
@@ -87,7 +87,7 @@ def tail_lines(path):
 
 
 def parse_transcript(path):
-    """Letzte Agent-Nachricht, offene AskUserQuestion, away_summary, Branch."""
+    """Last agent message, open AskUserQuestion, away_summary, branch."""
     out = dict(text='', ask=None, summary='', branch='', last_ts='', user_after=False)
     pending_tool_ids = {}
     last_assistant_ts = ''
@@ -134,7 +134,7 @@ def parse_transcript(path):
 
 
 def busybar_states():
-    """pid -> letzter Hook-Zustand (waiting/running/finished) aus dem busybar-Tracker."""
+    """pid -> last hook state (waiting/running/finished) from the busybar tracker."""
     result = {}
     for p in EVENTS.glob('*.json'):
         d = load_json(p, None)
@@ -146,7 +146,7 @@ def busybar_states():
 
 
 class PrCache:
-    """gh-Abfragen sind langsam: im Hintergrund, 5 min gecacht, unbekannt = kein Bonus."""
+    """gh queries are slow: run in the background, cached for 5 min, unknown = no bonus."""
 
     def __init__(self):
         self.data, self.lock = {}, threading.Lock()
@@ -223,7 +223,7 @@ def snapshot():
         t = parse_transcript(tp) if tp else {}
         hook = hooks.get(s['pid'], {})
         busy = s.get('status') == 'busy'
-        # busybar meldet auch SessionStart als 'waiting': nur echte Freigabe-Events zählen.
+        # busybar also reports SessionStart as 'waiting': only real permission events count.
         perm = (hook.get('state') == 'waiting' and not busy
                 and hook.get('event') in ('PermissionRequest', 'Notification', 'Elicitation'))
         blocked = bool(t.get('ask')) or perm
@@ -238,7 +238,7 @@ def snapshot():
             state = 'waiting'
         is_question = state == 'waiting' and ('?' in text[-400:] or t.get('summary', '').endswith('?'))
         waiting_since = stats.utc_epoch(t.get('last_ts')) if state in ('blocked', 'waiting') else None
-        # Parken endet von selbst, sobald in der Session etwas passiert (Ereignis statt Timer).
+        # Parking ends by itself as soon as something happens in the session (event, not timer).
         p = parked.get(s['sessionId'])
         is_parked = bool(p) and (waiting_since or 0) <= p
         item = dict(
@@ -257,7 +257,7 @@ def snapshot():
 
 
 def send_answer(name, text):
-    """Offizieller Rückweg: Haiku ruft SendMessage auf, Nachricht kommt via stdin, nicht via argv."""
+    """Official reply path: Haiku calls SendMessage, the message comes via stdin, not argv."""
     prompt = (f'Call SendMessage (load it via ToolSearch first) with to="{name}" and as message '
               'the exact text between <answer> tags below, verbatim, no additions. '
               'Then reply only OK, or the error.\n<answer>\n' + text + '\n</answer>')
@@ -310,7 +310,7 @@ class Handler(BaseHTTPRequestHandler):
         sid = body.get('session_id', '')
         live = {i['session_id']: i for i in snapshot()['items']}
         if sid not in live:
-            return self._send(404, {'error': 'Session nicht (mehr) aktiv'})
+            return self._send(404, {'error': 'session no longer active'})
         if self.path == '/api/answer':
             text = (body.get('text') or '').strip()
             if not text:
@@ -335,7 +335,7 @@ def stats_loop():
     while True:
         try:
             STATS.refresh()
-        except Exception as exc:  # Statistik darf die Inbox nie mitreissen
+        except Exception as exc:  # stats must never take the inbox down with them
             print(f'stats refresh failed: {exc!r}', flush=True)
         time.sleep(600)
 

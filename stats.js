@@ -1,6 +1,6 @@
-// Statistik-Tab: KPIs und Graphen über die KI-Nutzung. Reines SVG, keine Libraries.
+// Stats tab: KPIs and charts on AI usage. Plain SVG, no libraries.
 (() => {
-  // Farbe folgt dem Modell, nie dem Rang: feste Zuordnung in der validierten Slot-Reihenfolge.
+  // Color follows the model, never the rank: fixed assignment in the validated slot order.
   const FAMILY_COLOR = { Opus: 'var(--s1)', Sonnet: 'var(--s2)', Fable: 'var(--s3)', Haiku: 'var(--s4)',
                          GPT: 'var(--s5)', Qwen: 'var(--s6)', Andere: 'var(--s-other)' };
   const FAMILY_ORDER = Object.keys(FAMILY_COLOR);
@@ -12,7 +12,7 @@
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
-  // Zahlen: Tausender mit ', Daten TT.MM.
+  // Numbers: thousands separated by ', dates as DD.MM.
   const int = n => Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, "'");
   const usd = n => n == null ? '–' : n >= 100 ? `$${int(n)}` : `$${n.toFixed(2)}`;
   const compact = n => n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)} M` : n >= 1e3 ? `${Math.round(n / 1e3)} k` : int(n);
@@ -59,7 +59,7 @@
       `<div class="kpi"><div class="label">${l}</div><div class="value">${v}</div><div class="sub">${s}</div></div>`).join('');
   }
 
-  // ---------- Gestapelte Tagesbalken ----------
+  // ---------- Stacked daily bars ----------
   function renderDaily(d) {
     const fams = FAMILY_ORDER.filter(f => d.families.includes(f));
     const m = state.metric, rows = d.daily;
@@ -77,7 +77,7 @@
       const present = fams.filter(f => r[`${m}_${f}`] > 0);
       present.forEach((f, j) => {
         const v = r[`${m}_${f}`], h = v / max * plotH, top = j === present.length - 1;
-        const y0 = y(acc + v), hh = Math.max(0, h - (j > 0 ? 2 : 0)); // 2px Fuge zwischen Segmenten
+        const y0 = y(acc + v), hh = Math.max(0, h - (j > 0 ? 2 : 0)); // 2px gap between segments
         segs += top && hh > 4 ? roundTop(x, y0, w, hh, Math.min(4, w / 2), FAMILY_COLOR[f])
                               : `<rect x="${x}" y="${y0}" width="${w}" height="${hh}" fill="${FAMILY_COLOR[f]}"/>`;
         acc += v;
@@ -99,7 +99,7 @@
   function niceMax(v) { const p = 10 ** Math.floor(Math.log10(v)); return Math.ceil(v / p / (v / p > 5 ? 2 : 1)) * p * (v / p > 5 ? 2 : 1); }
   function ticks(max) { return [0, max / 4, max / 2, max * 3 / 4, max]; }
 
-  // ---------- Horizontale Balken ----------
+  // ---------- Horizontal bars ----------
   function hbars(el, items, val, label, sub) {
     const max = Math.max(1e-9, ...items.map(val));
     $(el).innerHTML = items.length ? items.map(it => `<div class="hbar" ${tipAttr(`<b>${esc(label(it))}</b>${sub ? ' · ' + esc(sub(it)) : ''}<div class="row"><span>USD</span><span>${usd(it.cost)}</span></div><div class="row"><span>Output</span><span>${compact(it.output)}</span></div><div class="row"><span>Prompts</span><span>${int(it.prompts)}</span></div>`)}>
@@ -132,7 +132,7 @@
     $('heatChart').innerHTML = svg + '</svg>';
   }
 
-  // ---------- Parallelität (Linien) ----------
+  // ---------- Parallelism (lines) ----------
   function renderParallel(rows) {
     const series = [['peak', 'Spitze', 'var(--s2)'], ['parallel', 'Ø', 'var(--s1)']];
     const max = niceMax(Math.max(2, ...rows.map(r => r.peak)));

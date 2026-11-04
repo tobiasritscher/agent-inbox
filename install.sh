@@ -1,7 +1,7 @@
 #!/bin/sh
-# Installiert Agent Inbox als launchd-Agent (macOS): Start beim Login, Neustart nach Absturz.
-# ./install.sh            installieren / aktualisieren
-# ./install.sh uninstall  entfernen
+# Installs Agent Inbox as a launchd agent (macOS): starts at login, restarts after a crash.
+# ./install.sh            install / update
+# ./install.sh uninstall  remove
 set -e
 LABEL=local.agent-inbox
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
@@ -11,12 +11,12 @@ LOG="$HOME/.local/state/agent-inbox/server.log"
 launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
 if [ "$1" = uninstall ]; then
   rm -f "$PLIST"
-  echo "entfernt"
+  echo "removed"
   exit 0
 fi
 
-PY="$(command -v python3)" || { echo "python3 fehlt" >&2; exit 1; }
-command -v claude >/dev/null || echo "Warnung: claude nicht im PATH, Antworten aus der Inbox gehen dann nicht" >&2
+PY="$(command -v python3)" || { echo "python3 missing" >&2; exit 1; }
+command -v claude >/dev/null || echo "warning: claude not in PATH, replies from the inbox will not work" >&2
 mkdir -p "$(dirname "$LOG")" "$(dirname "$PLIST")"
 
 cat > "$PLIST" <<PLIST
@@ -40,4 +40,4 @@ cat > "$PLIST" <<PLIST
 PLIST
 
 launchctl bootstrap "gui/$(id -u)" "$PLIST"
-echo "läuft: http://127.0.0.1:${AGENT_INBOX_PORT:-8787}  (Log: $LOG)"
+echo "running: http://127.0.0.1:${AGENT_INBOX_PORT:-8787}  (Log: $LOG)"

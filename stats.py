@@ -1,8 +1,8 @@
-"""Nutzungsstatistik über Claude Code, OpenCode und Codex.
+"""Usage statistics across Claude Code, OpenCode and Codex.
 
-Index pro Quelldatei (mtime/size), inkrementell. Einträge gelöschter Transcripts bleiben im Index:
-Claude Code räumt alte Transcripts auf, die Statistik soll trotzdem nicht schrumpfen.
-Gespeichert werden nur Summen, keine Inhalte.
+Index per source file (mtime/size), incremental. Entries of deleted transcripts stay in the index:
+Claude Code cleans up old transcripts, but the stats should not shrink.
+Only sums are stored, no content.
 """
 import calendar
 import json
@@ -19,11 +19,11 @@ CODEX_SESSIONS = HOME / '.codex/sessions'
 OPENCODE_DB = HOME / '.local/share/opencode/opencode.db'
 INDEX = HOME / '.local/state/agent-inbox/stats-index.json'
 INDEX_VERSION = 2
-BUCKET = 300          # 5-min-Raster für aktive Zeit und Parallelität
-WAIT_CAP = 8 * 3600   # längere Pausen sind Feierabend, keine Wartezeit
+BUCKET = 300          # 5-min grid for active time and parallelism
+WAIT_CAP = 8 * 3600   # longer breaks are end of day, not waiting time
 
-# $/MTok (input, output, cache_read). Cache-Writes: 1.25× (5 min) bzw. 2× (1 h) Input.
-# Reihenfolge zählt: spezifischere Präfixe zuerst.
+# $/MTok (input, output, cache_read). cache writes: 1.25× (5 min) or 2× (1 h) input.
+# Order matters: more specific prefixes first.
 PRICES = [
     ('claude-fable-5-1', (10, 50, 0.25)), ('claude-mythos-5-1', (10, 50, 0.25)),
     ('claude-fable-5', (10, 50, 1.0)), ('claude-mythos-5', (10, 50, 1.0)),
@@ -39,7 +39,7 @@ CONFIG = HOME / '.config/agent-inbox/config.json'
 
 
 def load_groups():
-    """Ordnername -> Gruppe, z.B. {"Kunden": "Kunde", "Privat": "Privat"}. Ohne Config: keine Gruppen."""
+    """Folder name -> group, e.g. {"Clients": "Client", "Private": "Private"}. No config: no groups."""
     try:
         return json.loads(CONFIG.read_text()).get('groups') or {}
     except (OSError, ValueError):
@@ -64,13 +64,13 @@ def claude_cost(model, u):
 
 
 def cache_saving(model, u):
-    """Was die Cache-Reads ohne Cache als normaler Input gekostet hätten, minus Read-Preis."""
+    """What the cache reads would have cost as regular input without a cache, minus the read price."""
     p = price(model)
     return (u.get('cache_read_input_tokens') or 0) * (p[0] - p[2]) / 1e6 if p else 0.0
 
 
 def classify(cwd, groups):
-    """cwd -> (Gruppe, Projekt). Projekt = Ordner direkt unter dem Gruppen-Ordner, sonst cwd-Name."""
+    """cwd -> (group, project). Project = folder directly below the group folder, else the cwd name."""
     parts = Path(cwd or '').parts
     for i, part in enumerate(parts):
         if part in groups:
@@ -86,7 +86,7 @@ def utc_epoch(ts):
 
 
 class Agg:
-    """Summen einer Quelldatei. rows: 'datum|stunde|cwd|modell|quelle' -> Zahlenvektor."""
+    """Sums for one source file. rows: 'date|hour|cwd|model|source' -> numeric vector."""
     FIELDS = ('input', 'output', 'cache_read', 'cache_write', 'reasoning', 'cost', 'saved', 'prompts', 'calls')
 
     def __init__(self):
@@ -195,7 +195,7 @@ def index_codex(path):
                             reasoning=d[3], calls=1)
             elif e.get('type') == 'response_item' and pt == 'message' and p.get('role') == 'user':
                 text = next((c.get('text', '') for c in p.get('content') or [] if c.get('type') == 'input_text'), '')
-                if text and not text.lstrip().startswith(('#', '<')):  # AGENTS.md und App-Kontext sind keine Prompts
+                if text and not text.lstrip().startswith(('#', '<')):  # AGENTS.md and app context are not prompts
                     agg.add(ep, cwd, '-', 'Codex', prompts=1)
                 else:
                     agg.mark(ep)
@@ -208,10 +208,10 @@ def index_codex(path):
 
 
 def index_opencode():
-    """OpenCode rechnet Kosten selbst (Provider-Preise via LiteLLM): übernehmen statt schätzen.
+    """OpenCode computes costs itself (provider prices via LiteLLM): take them instead of estimating.
 
-    Seit 25.10.2026 schreibt OpenCode in session_message (Schema v2, alte Nachrichten migriert);
-    die alte Tabelle message liefert nur noch, was dort fehlt.
+    Since 25.10.2026 OpenCode writes to session_message (schema v2, old messages migrated);
+    the old message table only supplies what is missing there.
     """
     per_session = defaultdict(Agg)
 
@@ -265,7 +265,7 @@ def index_opencode():
             if ep:
                 add(sid, ep, (m.get('path') or {}).get('cwd') or dirs.get(sid, ''), m.get('role'), m.get('modelID'), m)
                 old_only.add(mid)
-        # Tool-Parts der alten Tabelle nur für Nachrichten, die nicht migriert sind (sonst doppelt).
+        # Tool parts from the old table only for messages that were not migrated (otherwise counted twice).
         for mid, sid, data in db.execute("SELECT message_id, session_id, data FROM part WHERE data LIKE '%\"type\":\"tool\"%'"):
             if mid not in old_only:
                 continue
@@ -292,7 +292,7 @@ class Stats:
         try:
             d = json.loads(INDEX.read_text())
             if d.get('version') != INDEX_VERSION:
-                # Neuer Parser: vorhandene Dateien neu lesen, Summen gelöschter Transcripts behalten.
+                # New parser: re-read existing files, keep sums of deleted transcripts.
                 for f in d.get('files', {}).values():
                     f['mtime'] = -1
                 d['version'] = INDEX_VERSION
@@ -302,7 +302,7 @@ class Stats:
         return dict(version=INDEX_VERSION, files={}, created=time.time())
 
     def refresh(self):
-        """Nur geänderte Dateien neu lesen. Läuft im Hintergrund-Thread."""
+        """Re-read changed files only. Runs in a background thread."""
         if self.building:
             return
         self.building = True
@@ -337,7 +337,7 @@ class Stats:
             self.building = False
 
     def summary(self, days):
-        """Aggregat für die letzten `days` Tage (0 = alles) plus gleich lange Vorperiode."""
+        """Aggregate for the last `days` days (0 = all) plus a previous period of equal length."""
         now = time.time()
         with self.lock:
             files = list(self.index['files'].values())
@@ -418,8 +418,8 @@ class Stats:
                 elif prev_start and d >= prev_start:
                     prev_waits.append(sec)
 
-        # Claude Code löscht Transcripts nach cleanupPeriodDays. Vollständig ist der Index erst ab
-        # (erster Index-Build - Aufbewahrung); davor fehlt Geschichte. Vorperiode nur vergleichen, wenn komplett.
+        # Claude Code deletes transcripts after cleanupPeriodDays. The index is complete only from
+        # (first index build - retention); history before that is missing. Compare the previous period only if complete.
         earliest = time.strftime('%Y-%m-%d', time.localtime(created - retention_days() * 86400))
         if not prev_start or earliest > prev_start:
             prev = dict.fromkeys(F, None)
