@@ -189,13 +189,6 @@ class PrCache:
 PRS = PrCache()
 
 
-def iso_to_epoch(ts):
-    try:
-        return time.mktime(time.strptime(ts[:19], '%Y-%m-%dT%H:%M:%S')) - time.timezone
-    except (ValueError, TypeError):
-        return None
-
-
 def score(item, now):
     parts = []
     if item['blocked']:
@@ -244,7 +237,7 @@ def snapshot():
         else:
             state = 'waiting'
         is_question = state == 'waiting' and ('?' in text[-400:] or t.get('summary', '').endswith('?'))
-        waiting_since = iso_to_epoch(t.get('last_ts')) if state in ('blocked', 'waiting') else None
+        waiting_since = stats.utc_epoch(t.get('last_ts')) if state in ('blocked', 'waiting') else None
         # Parken endet von selbst, sobald in der Session etwas passiert (Ereignis statt Timer).
         p = parked.get(s['sessionId'])
         is_parked = bool(p) and (waiting_since or 0) <= p
