@@ -75,7 +75,7 @@ def classify(cwd, groups):
     for i, part in enumerate(parts):
         if part in groups:
             return groups[part], (parts[i + 1] if i + 1 < len(parts) else part)
-    return ('Andere' if groups else ''), Path(cwd).name if cwd else '?'
+    return ('Other' if groups else ''), Path(cwd).name if cwd else '?'
 
 
 def utc_epoch(ts):
@@ -474,4 +474,4 @@ def family(model):
                       ('haiku', 'Haiku'), ('gpt', 'GPT'), ('qwen', 'Qwen')):
         if key in m:
             return name
-    return 'Andere'
+    return 'Other'

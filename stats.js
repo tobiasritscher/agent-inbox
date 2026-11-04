@@ -2,9 +2,9 @@
 (() => {
   // Color follows the model, never the rank: fixed assignment in the validated slot order.
   const FAMILY_COLOR = { Opus: 'var(--s1)', Sonnet: 'var(--s2)', Fable: 'var(--s3)', Haiku: 'var(--s4)',
-                         GPT: 'var(--s5)', Qwen: 'var(--s6)', Andere: 'var(--s-other)' };
+                         GPT: 'var(--s5)', Qwen: 'var(--s6)', Other: 'var(--s-other)' };
   const FAMILY_ORDER = Object.keys(FAMILY_COLOR);
-  const WEEKDAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
+  const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   const state = { days: +(localGet('stats.days') ?? 30), metric: localGet('stats.metric') || 'cost', data: null };
 
   function localGet(k) { try { return localStorage.getItem(k); } catch { return null; } }
@@ -24,7 +24,7 @@
     if (prev == null || !prev) return '';
     const pct = (cur - prev) / prev * 100;
     const arrow = pct >= 0 ? '▲' : '▼';
-    return `<span class="delta" title="Vorperiode: ${esc(prev)}">${arrow} ${Math.abs(pct).toFixed(0)} %</span> vs. Vorperiode`;
+    return `<span class="delta" title="Previous period: ${esc(prev)}">${arrow} ${Math.abs(pct).toFixed(0)} %</span> vs. previous period`;
   }
 
   // ---------- Tooltip ----------
@@ -47,13 +47,13 @@
   // ---------- KPIs ----------
   function renderKpis(k) {
     const tiles = [
-      ['API-Äquivalent', usd(k.cost[0]), delta(k.cost[0], k.cost[1]) || `≈ ${usd(k.cost[0] / (state.days || state.data.daily.length || 1))} pro Tag`],
-      ['Cache-Hit-Rate', `${(k.cache_hit * 100).toFixed(1)} %`, `${usd(k.saved)} gespart ggü. ohne Cache`],
+      ['API equivalent', usd(k.cost[0]), delta(k.cost[0], k.cost[1]) || `≈ ${usd(k.cost[0] / (state.days || state.data.daily.length || 1))} per day`],
+      ['Cache hit rate', `${(k.cache_hit * 100).toFixed(1)} %`, `${usd(k.saved)} saved vs. no cache`],
       ['Prompts', int(k.prompts[0]), delta(k.prompts[0], k.prompts[1]) || `${int(k.sessions[0])} Sessions`],
-      ['Output-Tokens', compact(k.output[0]), delta(k.output[0], k.output[1]) || `${int(k.output[0])} Tokens`],
-      ['Aktive Agent-Zeit', `${k.active_h[0]} h`, delta(k.active_h[0], k.active_h[1]) || `Ø ${k.parallel} Agents gleichzeitig`],
-      ['Agent wartet auf dich', dur(k.wait_median[0]), k.wait_median[1] != null
-        ? `Median, Vorperiode ${dur(k.wait_median[1])}` : `Median über ${int(k.wait_n)} Antworten`],
+      ['Output tokens', compact(k.output[0]), delta(k.output[0], k.output[1]) || `${int(k.output[0])} tokens`],
+      ['Active agent time', `${k.active_h[0]} h`, delta(k.active_h[0], k.active_h[1]) || `Ø ${k.parallel} agents in parallel`],
+      ['Agent waiting for you', dur(k.wait_median[0]), k.wait_median[1] != null
+        ? `Median, previous period ${dur(k.wait_median[1])}` : `Median over ${int(k.wait_n)} replies`],
     ];
     $('kpis').innerHTML = tiles.map(([l, v, s]) =>
       `<div class="kpi"><div class="label">${l}</div><div class="value">${v}</div><div class="sub">${s}</div></div>`).join('');
@@ -68,7 +68,7 @@
     const W = 1100, H = 240, L = 48, B = 22, T = 8, plotW = W - L - 4, plotH = H - B - T;
     const bw = plotW / rows.length, gap = Math.min(4, bw * 0.25);
     const y = v => T + plotH - v / max * plotH;
-    let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Verlauf pro Tag">`;
+    let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Daily history">`;
     for (const t of ticks(max)) svg += `<line class="grid" x1="${L}" x2="${W}" y1="${y(t)}" y2="${y(t)}"/><text x="${L - 6}" y="${y(t) + 4}" text-anchor="end">${fmtMetric(m, t)}</text>`;
     const labelEvery = Math.ceil(rows.length / 12);
     rows.forEach((r, i) => {
@@ -105,12 +105,12 @@
     $(el).innerHTML = items.length ? items.map(it => `<div class="hbar" ${tipAttr(`<b>${esc(label(it))}</b>${sub ? ' · ' + esc(sub(it)) : ''}<div class="row"><span>USD</span><span>${usd(it.cost)}</span></div><div class="row"><span>Output</span><span>${compact(it.output)}</span></div><div class="row"><span>Prompts</span><span>${int(it.prompts)}</span></div>`)}>
         <span class="n">${esc(label(it))}${sub ? `<small>${esc(sub(it))}</small>` : ''}</span>
         <span class="track"><div class="fill" style="width:${val(it) / max * 100}%"></div></span>
-        <span class="v">${usd(val(it))}</span></div>`).join('') : '<p class="muted">Keine Daten</p>';
+        <span class="v">${usd(val(it))}</span></div>`).join('') : '<p class="muted">No data</p>';
   }
 
   function renderTools(items) {
     const max = Math.max(1, ...items.map(t => t.n));
-    $('toolsChart').innerHTML = items.map(t => `<div class="hbar" ${tipAttr(`<b>${esc(t.name)}</b> · ${int(t.n)} Aufrufe`)}>
+    $('toolsChart').innerHTML = items.map(t => `<div class="hbar" ${tipAttr(`<b>${esc(t.name)}</b> · ${int(t.n)} calls`)}>
       <span class="n">${esc(t.name.replace('MCP: plugin_', 'MCP: '))}</span>
       <span class="track"><div class="fill" style="width:${t.n / max * 100}%"></div></span>
       <span class="v">${int(t.n)}</span></div>`).join('');
@@ -120,12 +120,12 @@
   function renderHeat(heat) {
     const max = Math.max(1, ...heat.flat());
     const cw = 22, ch = 20, L = 26, T = 4, W = L + 24 * cw, H = T + 7 * ch + 18;
-    let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Prompts nach Wochentag und Stunde">`;
+    let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Prompts by weekday and hour">`;
     heat.forEach((row, d) => {
       svg += `<text x="${L - 6}" y="${T + d * ch + ch / 2 + 4}" text-anchor="end">${WEEKDAYS[d]}</text>`;
       row.forEach((v, h) => {
         const step = v === 0 ? 0 : Math.min(5, 1 + Math.floor(v / max * 4.999));
-        svg += `<rect x="${L + h * cw + 1}" y="${T + d * ch + 1}" width="${cw - 2}" height="${ch - 2}" rx="3" fill="var(--seq${step})" ${tipAttr(`<b>${WEEKDAYS[d]} ${h}–${h + 1} Uhr</b> · ${int(v)} Prompts`)}/>`;
+        svg += `<rect x="${L + h * cw + 1}" y="${T + d * ch + 1}" width="${cw - 2}" height="${ch - 2}" rx="3" fill="var(--seq${step})" ${tipAttr(`<b>${WEEKDAYS[d]} ${h}–${h + 1}h</b> · ${int(v)} prompts`)}/>`;
       });
     });
     for (let h = 0; h < 24; h += 3) svg += `<text x="${L + h * cw + cw / 2}" y="${H - 4}" text-anchor="middle">${h}</text>`;
@@ -134,12 +134,12 @@
 
   // ---------- Parallelism (lines) ----------
   function renderParallel(rows) {
-    const series = [['peak', 'Spitze', 'var(--s2)'], ['parallel', 'Ø', 'var(--s1)']];
+    const series = [['peak', 'Peak', 'var(--s2)'], ['parallel', 'Ø', 'var(--s1)']];
     const max = niceMax(Math.max(2, ...rows.map(r => r.peak)));
     const W = 1100, H = 180, L = 48, B = 22, T = 8, plotW = W - L - 10, plotH = H - B - T;
     const x = i => L + (rows.length === 1 ? plotW / 2 : i / (rows.length - 1) * plotW);
     const y = v => T + plotH - v / max * plotH;
-    let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Parallele Agents">`;
+    let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Parallel agents">`;
     for (const t of ticks(max)) svg += `<line class="grid" x1="${L}" x2="${W}" y1="${y(t)}" y2="${y(t)}"/><text x="${L - 6}" y="${y(t) + 4}" text-anchor="end">${+t.toFixed(1)}</text>`;
     for (const [k, , color] of series) {
       const pts = rows.map((r, i) => `${x(i).toFixed(1)},${y(r[k]).toFixed(1)}`).join(' ');
@@ -148,15 +148,15 @@
     const labelEvery = Math.ceil(rows.length / 12), step = plotW / Math.max(1, rows.length - 1);
     rows.forEach((r, i) => {
       if (i % labelEvery === 0) svg += `<text x="${x(i)}" y="${H - 6}" text-anchor="middle">${ddmm(r.date)}</text>`;
-      svg += `<rect class="hit" x="${x(i) - step / 2}" y="${T}" width="${step}" height="${plotH}" ${tipAttr(`<b>${ddmm(r.date)}</b><div class="row"><span><i style="background:var(--s2)"></i>Spitze</span><span>${r.peak}</span></div><div class="row"><span><i style="background:var(--s1)"></i>Ø</span><span>${r.parallel}</span></div>`)}/>`;
+      svg += `<rect class="hit" x="${x(i) - step / 2}" y="${T}" width="${step}" height="${plotH}" ${tipAttr(`<b>${ddmm(r.date)}</b><div class="row"><span><i style="background:var(--s2)"></i>Peak</span><span>${r.peak}</span></div><div class="row"><span><i style="background:var(--s1)"></i>Ø</span><span>${r.parallel}</span></div>`)}/>`;
     });
     $('parChart').innerHTML = svg + '</svg>';
     $('parLegend').innerHTML = series.map(([, l, c]) => `<span><i class="line" style="background:${c}"></i>${l}</span>`).join('');
   }
 
   function renderSources(src) {
-    $('sourcesTable').innerHTML = `<table class="src"><tr><th>Quelle</th><th>USD</th><th>Output-Tokens</th><th>Prompts</th></tr>` +
-      src.map(s => `<tr><td>${esc(s.name)}</td><td>${s.name === 'Codex' ? 'kein Preis' : usd(s.cost)}</td><td>${int(s.output)}</td><td>${int(s.prompts)}</td></tr>`).join('') + '</table>';
+    $('sourcesTable').innerHTML = `<table class="src"><tr><th>Source</th><th>USD</th><th>Output tokens</th><th>Prompts</th></tr>` +
+      src.map(s => `<tr><td>${esc(s.name)}</td><td>${s.name === 'Codex' ? 'no price' : usd(s.cost)}</td><td>${int(s.output)}</td><td>${int(s.prompts)}</td></tr>`).join('') + '</table>';
   }
 
   function render() {
@@ -173,8 +173,8 @@
     renderParallel(d.daily);
     renderSources(d.sources);
     const upd = d.updated ? new Date(d.updated * 1000).toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit' }) : '–';
-    $('statsNote').textContent = d.building && !d.updated ? 'Index wird aufgebaut …'
-      : `Vollständig ab ${ddmm(d.earliest)}${d.earliest.slice(0, 4)} · Index ${upd}`;
+    $('statsNote').textContent = d.building && !d.updated ? 'Building index …'
+      : `Complete since ${ddmm(d.earliest)}${d.earliest.slice(0, 4)} · Index ${upd}`;
   }
 
   async function load() {
@@ -182,7 +182,7 @@
       state.data = await (await fetch(`/api/stats?days=${state.days}`)).json();
       render();
       if (state.data.building && !state.data.updated) setTimeout(load, 3000);
-    } catch { $('statsNote').textContent = 'Server weg?'; }
+    } catch { $('statsNote').textContent = 'Server gone?'; }
   }
 
   $('range').addEventListener('click', e => {

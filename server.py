@@ -192,20 +192,20 @@ PRS = PrCache()
 def score(item, now):
     parts = []
     if item['blocked']:
-        parts.append(('blockiert', W_BLOCKED))
+        parts.append(('blocked', W_BLOCKED))
     if item['is_question']:
-        parts.append(('Frage', W_QUESTION))
+        parts.append(('question', W_QUESTION))
     pr = item.get('pr')
     if pr:
         parts.append((f"PR #{pr['number']}", W_PR))
         if pr['ci'] == 'red':
-            parts.append(('CI rot', W_CI_RED))
+            parts.append(('CI red', W_CI_RED))
     if item['waiting_since']:
         hours = min(AGE_CAP_H, max(0, (now - item['waiting_since']) / 3600))
         parts.append((f'{hours:.1f} h', round(hours * W_AGE_PER_H, 2)))
     total = sum(v for _, v in parts)
     if item['parked']:
-        parts.append(('geparkt ×0.5', round(-total * (1 - PARKED_FACTOR), 2)))
+        parts.append(('parked ×0.5', round(-total * (1 - PARKED_FACTOR), 2)))
         total *= PARKED_FACTOR
     return round(total, 2), parts
 
@@ -314,7 +314,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == '/api/answer':
             text = (body.get('text') or '').strip()
             if not text:
-                return self._send(400, {'error': 'leer'})
+                return self._send(400, {'error': 'empty'})
             ok, detail = send_answer(live[sid]['name'], text)
             return self._send(200 if ok else 502, {'ok': ok, 'detail': detail})
         if self.path == '/api/park':

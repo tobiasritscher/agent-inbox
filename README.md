@@ -45,7 +45,7 @@ Remove: `./install.sh uninstall`. State lives in `~/.local/state/agent-inbox/` a
 ```
 
 Key = folder name anywhere in the session's working directory, value = group. The project is the folder directly below it.
-`~/Projects/Clients/acme/api` → group "Client", project "acme". Sessions outside these folders end up in `Andere` (other).
+`~/Projects/Clients/acme/api` → group "Client", project "acme". Sessions outside these folders end up in `Other`.
 
 Environment variable `AGENT_INBOX_PORT` (default 8787).
 
